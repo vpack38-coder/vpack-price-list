@@ -1,0 +1,849 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Price List — V-pack</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/dist/umd/supabase.min.js"></script>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M6 30V8a2 2 0 0 1 2-2h22l28 28-24 24z' fill='%23e8590c'/%3E%3Ccircle cx='18' cy='18' r='5' fill='%23fff'/%3E%3Ctext x='36' y='44' font-size='22' font-family='Tahoma' font-weight='bold' fill='%23fff' text-anchor='middle'%3E%E0%B8%BF%3C/text%3E%3C/svg%3E">
+<style>
+  :root { --main:#e8590c; --main2:#fff4e6; --line:#d0d7de; --muted:#6b7280; --ok:#2b8a3e; --bad:#c92a2a; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:Tahoma, sans-serif; font-size:13px; color:#1f2328; background:#f6f7f9; }
+  header { display:flex; align-items:center; gap:10px; padding:6px 12px; background:#fff; border-bottom:2px solid var(--main); position:sticky; top:0; z-index:5; }
+  header h1 { font-size:15px; margin:0; color:var(--main); white-space:nowrap; }
+  header .info { color:var(--muted); font-size:12px; flex:1; }
+  button { font-family:Tahoma, sans-serif; font-size:12px; padding:4px 10px; border:1px solid var(--line); background:#fff; border-radius:3px; cursor:pointer; }
+  button:hover { background:#f0f0f0; }
+  button.primary { background:var(--main); color:#fff; border-color:var(--main); }
+  button.primary:hover { background:#d9480f; }
+  button:disabled { opacity:.5; cursor:default; }
+  input, select { font-family:Tahoma, sans-serif; font-size:13px; padding:3px 6px; border:1px solid var(--line); border-radius:3px; }
+  .wrap { display:grid; grid-template-columns:minmax(0,58fr) minmax(0,42fr); gap:8px; padding:8px; height:calc(100vh - 42px); }
+  .pane { background:#fff; border:1px solid var(--line); border-radius:4px; display:flex; flex-direction:column; min-height:0; }
+  .bar { display:flex; gap:6px; align-items:center; padding:6px 8px; border-bottom:1px solid var(--line); }
+  #q { flex:1; font-size:14px; padding:5px 8px; background:#fffbe6; }
+  .scroll { overflow:auto; flex:1; min-height:0; }
+  table { border-collapse:collapse; width:100%; }
+  th { position:sticky; top:0; background:#eef1f5; font-weight:bold; text-align:left; padding:3px 6px; border-bottom:1px solid var(--line); white-space:nowrap; z-index:1; }
+  td { padding:2px 6px; border-bottom:1px solid #eef0f2; vertical-align:top; }
+  td.n, th.n { text-align:right; white-space:nowrap; }
+  td.code { white-space:nowrap; }
+  .clip { display:block; max-width:220px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #list tr { cursor:pointer; }
+  #list tr:hover td { background:#fff8f0; }
+  #list tr.sel td { background:var(--main2); }
+  .tag { display:inline-block; font-size:11px; padding:0 4px; border-radius:3px; background:#e7f5ff; color:#1864ab; }
+  .tag.warn { background:#fff0f0; color:var(--bad); }
+  .muted { color:var(--muted); }
+  .foot { padding:4px 8px; border-top:1px solid var(--line); color:var(--muted); font-size:12px; }
+  .detail { padding:8px 10px; border-bottom:1px solid var(--line); }
+  .detail .title { font-weight:bold; font-size:14px; }
+  .kv { display:grid; grid-template-columns:auto 1fr auto 1fr; gap:2px 10px; margin-top:4px; }
+  .kv b { font-weight:normal; color:var(--muted); }
+  .rate { display:flex; gap:6px; align-items:center; flex-wrap:wrap; padding:6px 10px; background:var(--main2); border-bottom:1px solid var(--line); }
+  .rate input.num { width:80px; text-align:right; }
+  .rate input.note { flex:1; min-width:120px; }
+  .tiers { padding:4px 10px 6px; border-bottom:1px solid var(--line); }
+  .tiers table td, .tiers table th { padding:2px 5px; }
+  .tiers tr.edit td { background:#fff8f0; }
+  .tiers input { width:74px; text-align:right; padding:2px 4px; }
+  .tiers input.tnote { width:100%; min-width:90px; text-align:left; }
+  .tiers .ic { border:0; background:none; padding:0 3px; cursor:pointer; }
+  .tag.tier { background:#fff4e6; color:#d9480f; }
+  .sect { padding:4px 10px; font-weight:bold; background:#fafbfc; border-bottom:1px solid var(--line); }
+  .up { color:var(--bad); } .down { color:var(--ok); }
+  .modal-bg { position:fixed; inset:0; background:rgba(0,0,0,.35); display:none; align-items:center; justify-content:center; z-index:20; }
+  .modal { background:#fff; border-radius:5px; width:min(720px,94vw); max-height:86vh; display:flex; flex-direction:column; }
+  .modal h3 { margin:0; padding:8px 12px; font-size:14px; border-bottom:1px solid var(--line); }
+  .modal .body { padding:10px 12px; overflow:auto; }
+  .modal .btns { padding:8px 12px; border-top:1px solid var(--line); display:flex; gap:6px; justify-content:flex-end; }
+  #toast { position:fixed; bottom:14px; left:50%; transform:translateX(-50%); background:#333; color:#fff; padding:6px 14px; border-radius:4px; display:none; z-index:30; }
+  .banner { background:#fff3bf; border-bottom:1px solid #f0d36b; padding:5px 12px; font-size:12px; }
+  .tabs button { border-radius:0; margin-right:-1px; } .tabs button.on { background:var(--main2); border-color:var(--main); color:var(--main); font-weight:bold; }
+  .dbar { display:flex; gap:8px; align-items:center; padding:6px 12px; background:#fff; border-bottom:1px solid var(--line); }
+  .dgrid { display:grid; grid-template-columns:1fr 1fr; gap:8px; padding:8px; }
+  .dbox { background:#fff; border:1px solid var(--line); border-radius:4px; display:flex; flex-direction:column; max-height:46vh; min-height:0; }
+  .dbox.wide { grid-column:1 / -1; }
+  .st { display:inline-block; font-size:11px; padding:0 5px; border-radius:3px; margin-left:4px; font-weight:normal; }
+  .st.bad { background:#ffe3e3; color:var(--bad); } .st.warn { background:#fff3bf; color:#8d6e00; } .st.ok { background:#e6f4ec; color:var(--ok); } .st.muted { background:#f1f3f5; color:var(--muted); }
+  tr.rowbad td { background:#fff5f5; }
+  .dname { display:block; min-width:260px; white-space:normal; line-height:1.35; }
+  .qrow { padding:3px 10px; border-bottom:1px solid #eef0f2; } .chips { display:flex; flex-wrap:wrap; gap:3px; margin-top:2px; }
+  .qchip { font-size:12px; background:#f8f9fa; border:1px solid #e9ecef; border-radius:3px; padding:0 5px; }
+  .kpis { padding:4px 10px; border-bottom:1px solid #eef0f2; }
+
+  /* ===== หน้าตาใหม่: ป้ายราคา (ใช้ Tahoma ทั้งหน้า) ===== */
+  :root { --ink:#1e2b3c; --ink2:#2f3e52; --main:#e8590c; --main2:#fff4e6; --bg:#eef1f4; --line:#d9dee4; --soft:#f6f8fa; --link:#0b7285; }
+  body { background:var(--bg); font-variant-numeric:tabular-nums; }
+  header { background:var(--ink); border-bottom:3px solid var(--main); padding:7px 14px; gap:12px; }
+  header h1 { color:#fff; font-size:15px; display:flex; align-items:center; gap:7px; }
+  header h1 small { font-weight:normal; color:#9fb0c3; font-size:11px; }
+  header .info { color:#b8c4d2; }
+  header button { background:var(--ink2); color:#e7edf3; border-color:#45566c; }
+  header button:hover { background:#3b4d64; }
+  header button.primary { background:var(--main); border-color:var(--main); color:#fff; }
+  header button.primary:hover { background:#d9480f; }
+  .tabs { display:inline-flex; background:#16212e; border-radius:5px; padding:2px; }
+  .tabs button { border:0; background:transparent; color:#b8c4d2; border-radius:4px; margin:0; padding:4px 12px; }
+  .tabs button.on { background:#fff; color:var(--ink); font-weight:bold; }
+  .tabs button:hover:not(.on) { background:#2a3a4e; }
+  a { color:var(--link); }
+  .wrap { gap:10px; padding:10px; height:calc(100vh - 47px); }
+  .pane { border-color:var(--line); border-radius:6px; box-shadow:0 1px 0 rgba(30,43,60,.06); overflow:hidden; }
+  .bar { background:var(--soft); padding:7px 8px; }
+  #q { background:#fff; border:1px solid #c5ccd5; border-radius:5px; padding:6px 10px; font-size:14px; }
+  #q:focus, input:focus, select:focus { outline:2px solid #ffc078; outline-offset:0; border-color:var(--main); }
+  th { background:#fff; color:#5b6878; font-weight:normal; border-bottom:2px solid var(--line); padding:5px 6px; }
+  td { padding:4px 6px; border-bottom:1px solid #eef1f4; }
+  #list tr:hover td { background:#fff9f2; }
+  #list tr.sel td { background:var(--main2); }
+  #list tr.sel td:first-child { box-shadow:inset 3px 0 0 var(--main); }
+  #list td.code { color:var(--ink); font-weight:bold; font-size:12px; }
+  .foot { background:var(--soft); }
+  /* ป้ายราคา */
+  .detail { padding:12px 12px 10px; background:var(--soft); }
+  .ptag { position:relative; background:#fff; border:1px solid #e3c9b3; border-radius:4px 10px 10px 4px; padding:10px 14px 10px 30px;
+    clip-path:polygon(14px 0,100% 0,100% 100%,14px 100%,0 calc(100% - 14px),0 14px); }
+  .ptag::before { content:''; position:absolute; left:10px; top:50%; width:9px; height:9px; margin-top:-5px; border-radius:50%; background:var(--soft); border:1px solid #e3c9b3; }
+  .ptag .code { font-weight:bold; font-size:15px; color:var(--ink); }
+  .ptag .name { color:#3d4a5a; margin:1px 0 8px; line-height:1.4; }
+  .ptag .prices { display:flex; gap:22px; align-items:flex-end; flex-wrap:wrap; border-top:1px dashed #e3c9b3; padding-top:8px; }
+  .ptag .pv { font-size:22px; font-weight:bold; color:var(--ink); line-height:1.1; }
+  .ptag .pv.hot { color:var(--main); }
+  .ptag .pl { font-size:11px; color:var(--muted); }
+  .ptag .unit { font-size:12px; font-weight:normal; color:var(--muted); }
+  .ptag .meta { display:grid; grid-template-columns:auto 1fr auto 1fr; gap:2px 10px; margin-top:8px; font-size:12px; }
+  .ptag .meta b { font-weight:normal; color:var(--muted); }
+  .rate { background:#fff; border-top:1px solid var(--line); }
+  .rate > b, .tiers > b { color:var(--ink); }
+  .tiers { background:#fff; }
+  .tiers th { border-bottom:1px solid var(--line); }
+  th.ck, td.ck { width:24px; padding-left:8px; padding-right:0; } td.ck input, th.ck input { cursor:pointer; margin:0; }
+  #list tr.ck td { background:#fff4e6; }
+  .bulk { display:flex; gap:8px; align-items:center; padding:6px 10px; background:#1e2b3c; color:#fff; }
+  .bulk b { color:#ffc078; } .bulk .muted { color:#9fb0c3; font-size:11px; }
+  .hidebar { margin-top:8px; text-align:right; } .hidebar button { font-size:11px; padding:2px 8px; color:#5b6878; }
+  .ladder { display:inline-block; height:6px; background:#ffd8a8; border-radius:3px; vertical-align:middle; margin-right:6px; }
+  .sect { background:#fff; color:var(--ink); border-top:1px solid var(--line); padding:6px 10px; }
+  /* Dashboard */
+  .dbar { background:#fff; padding:7px 14px; }
+  .dgrid { gap:10px; padding:10px; }
+  .dbox { border-radius:6px; overflow:hidden; border-color:var(--line); }
+  .dbox .sect { border-top:0; border-left:4px solid var(--ink); background:var(--soft); }
+  .dbox.b1 .sect { border-left-color:var(--main); } .dbox.b2 .sect { border-left-color:#1c7ed6; } .dbox.b3 .sect { border-left-color:#2b8a3e; } .dbox.b4 .sect { border-left-color:#ae3ec9; }
+  .qchip { background:var(--main2); border-color:#ffd8a8; color:#5c3a1e; }
+  .kpis b { color:var(--ink); }
+  .modal { border-radius:8px; overflow:hidden; } .modal h3 { background:var(--ink); color:#fff; }
+  @media (prefers-reduced-motion:no-preference) { #list tr td { transition:background .12s; } }
+  @media (max-width:900px) { .wrap { grid-template-columns:1fr; height:auto; } .pane { height:70vh; } }
+</style>
+</head>
+<body>
+<header>
+  <h1><svg width="18" height="18" viewBox="0 0 64 64" aria-hidden="true"><path d="M6 30V8a2 2 0 0 1 2-2h22l28 28-24 24z" fill="#e8590c"/><circle cx="18" cy="18" r="5" fill="#1e2b3c"/></svg>Price List <small>V-pack</small></h1>
+  <span class="tabs"><button id="tabList" class="on" onclick="showTab('list')">📋 รายการ</button><button id="tabDash" onclick="showTab('dash')">📊 Dashboard</button></span>
+  <span class="info" id="info">กำลังโหลด...</span>
+  <button class="primary" onclick="pickFile()">📥 นำเข้า CSV</button>
+  <button onclick="exportCsv()" title="ดาวน์โหลดรายการที่แสดงอยู่เป็นไฟล์ CSV (เปิดด้วย Excel ได้)">⬇ ส่งออก</button>
+  <button onclick="reload()" title="โหลดข้อมูลล่าสุด">⟳</button>
+  <button onclick="openSettings()" title="บัญชีผู้ใช้ / ออกจากระบบ">👤</button>
+  <input type="file" id="file" accept=".csv,.CSV" style="display:none" onchange="readFile(this.files[0]); this.value=''">
+</header>
+<div class="banner" id="banner" style="display:none"></div>
+<div id="dash" style="display:none">
+  <div class="dbar">ช่วงเวลา <select id="dRange" onchange="renderDash()"><option value="0">ทั้งหมด</option><option value="12">12 เดือนล่าสุด</option><option value="6">6 เดือนล่าสุด</option><option value="3">3 เดือนล่าสุด</option></select>
+    <button onclick="loadDash(true)">⟳ โหลดใหม่</button><span class="muted">ข้อมูลจากประวัติสั่งซื้อ + บันทึกราคาเสนอลูกค้า + Price List</span></div>
+  <div id="dashBody"></div>
+</div>
+
+<div class="wrap">
+  <!-- ซ้าย: ค้นหา -->
+  <div class="pane">
+    <div class="bar">
+      <input id="q" placeholder="🔍 พิมพ์รหัส หรือบางส่วนของชื่อ (เว้นวรรคได้หลายคำ เช่น  ขาวเงา 6.5x4)" autocomplete="off">
+      <button id="qClear" onclick="clearSearch()" title="ล้างการค้นหา (Esc)" style="display:none">✕ ล้าง</button>
+      <select id="flt" onchange="render()">
+        <option value="">ทั้งหมด</option>
+        <option value="rate">มีเรตแล้ว</option>
+        <option value="norate">ยังไม่มีเรต</option>
+        <option value="other">มีราคาหน่วยขายอื่น</option>
+        <option value="missing">ไม่พบในไฟล์ล่าสุด</option>
+        <option value="hidden">🙈 สินค้าที่ซ่อนไว้</option>
+      </select>
+    </div>
+    <div class="scroll">
+      <table>
+        <thead><tr><th class="ck"><input type="checkbox" id="ckAll" title="เลือกทั้งหมดที่แสดงอยู่" onclick="checkAll(this.checked)"></th><th>รหัสสินค้า</th><th>ชื่อสินค้า</th><th>หน่วย</th><th class="n">ราคามาตรฐาน</th><th class="n">Min</th><th class="n">Max</th></tr></thead>
+        <tbody id="list"></tbody>
+      </table>
+    </div>
+    <div class="bulk" id="bulk" style="display:none"></div>
+    <div class="foot" id="count"></div>
+  </div>
+
+  <!-- ขวา: รายละเอียด + ปรับเรต + ประวัติ -->
+  <div class="pane" id="right"></div>
+</div>
+
+<!-- หน้าต่างยืนยันนำเข้า / ตั้งค่า -->
+<div class="modal-bg" id="modalBg"><div class="modal">
+  <h3 id="mTitle"></h3><div class="body" id="mBody"></div><div class="btns" id="mBtns"></div>
+</div></div>
+<div id="toast"></div>
+
+<script>
+/* ============ ตั้งค่า ============ */
+// ใส่ URL ของ Apps Script (ลงท้าย /exec) ตรงนี้ หรือใส่ผ่านปุ่ม ⚙ ก็ได้
+const DEFAULT_API_URL = '';
+const LS = { api:'vpl-api', pin:'vpl-pin', local:'vpl-local-data' };
+
+let products = [], history = [], tiers = [], selCode = null, view = [], tierEdit = null;
+const store = (() => { try { localStorage.setItem('_t','1'); localStorage.removeItem('_t'); return localStorage; } catch(e) { const m={}; return { getItem:k=>m[k]??null, setItem:(k,v)=>m[k]=String(v), removeItem:k=>delete m[k] }; } })();
+
+/* ============ ตัวช่วย ============ */
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const num = v => v === '' || v === null || v === undefined || isNaN(Number(v)) ? null : Number(v);
+const fmt = v => { const n = num(v); return n === null ? '' : n.toLocaleString('th-TH', { minimumFractionDigits:2, maximumFractionDigits:4 }); };
+function thaiDate(d, withTime) {
+  d = d instanceof Date ? d : new Date(d);
+  if (isNaN(d)) return '';
+  const p = n => String(n).padStart(2, '0');
+  return p(d.getDate()) + '/' + p(d.getMonth() + 1) + '/' + (d.getFullYear() + 543) + (withTime ? ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) : '');
+}
+function toast(msg, ms = 3500) { const t = $('toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', ms); }
+function modal(title, html, buttons) {
+  $('mTitle').textContent = title; $('mBody').innerHTML = html; $('mBtns').innerHTML = '';
+  buttons.forEach(b => { const el = document.createElement('button'); el.textContent = b.text; if (b.primary) el.className = 'primary'; el.onclick = b.onClick || closeModal; $('mBtns').appendChild(el); });
+  $('modalBg').style.display = 'flex';
+}
+function closeModal() { $('modalBg').style.display = 'none'; }
+
+/* ============ ติดต่อฐานข้อมูล Supabase (โปรเจกต์ vpack-sales) ============ */
+const SB = supabase.createClient('https://aoufhqguqopzwomgmgef.supabase.co', 'sb_publishable_VulSUQpn7BuY02VyxLJPTg_WybvTq0s');
+const isLocal = () => false;
+const P_MAP = { code:'code', name:'name', unit:'unit', grp:'grp', std:'std_price', min:'min_price', max:'max_price',
+  rateDate:'rate_date', rateNote:'rate_note', stdDate:'std_date', status:'status', other:'other_units' };
+const H_MAP = { ts:'ts', date:'date_th', code:'code', name:'name', type:'change_type', stdOld:'std_old', stdNew:'std_new',
+  minOld:'min_old', maxOld:'max_old', minNew:'min_new', maxNew:'max_new', note:'note', by:'changed_by' };
+const NUMS = new Set(['std_price','min_price','max_price','std_old','std_new','min_old','max_old','min_new','max_new']);
+function toDb(o, map) {
+  const r = {};
+  for (const [k, c] of Object.entries(map)) {
+    let v = o[k];
+    if (NUMS.has(c)) { v = num(v); }
+    else if (c === 'ts') { const d = new Date(v); v = isNaN(d) ? new Date().toISOString() : d.toISOString(); }
+    else v = (v === undefined || v === null || v === '') ? null : String(v);
+    r[c] = v;
+  }
+  return r;
+}
+function fromDb(r, map) {
+  const o = {};
+  for (const [k, c] of Object.entries(map)) { const v = r[c]; o[k] = v === null || v === undefined ? '' : (NUMS.has(c) ? Number(v) : v); }
+  o.code = String(o.code);
+  if ('hidden' in r) o.hidden = !!r.hidden;
+  return o;
+}
+async function fetchAll(table, order) {
+  const out = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await SB.from(table).select('*').order(order).range(from, from + 999);
+    if (error) throw error;
+    out.push(...data);
+    if (data.length < 1000) break;
+  }
+  return out;
+}
+const chunk = (a, n) => { const o = []; for (let i = 0; i < a.length; i += n) o.push(a.slice(i, i + n)); return o; };
+async function ensureLogin() {
+  const { data: { session } } = await SB.auth.getSession();
+  if (!session) { await showLogin(); return ensureLogin(); }
+  const { data, error } = await SB.from('app_users').select('role').eq('user_id', session.user.id).maybeSingle();
+  if (error) throw error;
+  if (!data) { await SB.auth.signOut(); await showLogin('บัญชีนี้ยังไม่ได้รับสิทธิ์ใช้งานระบบ'); return ensureLogin(); }
+  return session;
+}
+function showLogin(msg) {
+  return new Promise(done => {
+    modal('เข้าสู่ระบบ Price List', `
+      <div class="muted" style="margin-bottom:6px">ใช้บัญชี vpack-sales</div>
+      <input id="lgEmail" type="email" placeholder="อีเมล" style="width:100%;margin:3px 0" value="${esc(store.getItem('vpl-email') || '')}">
+      <input id="lgPass" type="password" placeholder="รหัสผ่าน" style="width:100%;margin:3px 0">
+      <div id="lgErr" style="color:#c0392b;min-height:16px;margin-top:4px">${esc(msg || '')}</div>`,
+      [{ text:'เข้าสู่ระบบ', primary:true, onClick: async () => {
+        const email = $('lgEmail').value.trim(), password = $('lgPass').value;
+        const { error } = await SB.auth.signInWithPassword({ email, password });
+        if (error) { $('lgErr').textContent = /invalid/i.test(error.message) ? 'อีเมลหรือรหัสผ่านไม่ถูกต้อง' : error.message; return; }
+        store.setItem('vpl-email', email); closeModal(); done();
+      } }]);
+    setTimeout(() => { const el = $(store.getItem('vpl-email') ? 'lgPass' : 'lgEmail'); if (el) el.focus();
+      $('lgPass').addEventListener('keydown', e => { if (e.key === 'Enter') $('mBtns').querySelector('button').click(); }); }, 50);
+  });
+}
+async function api(action, payload = {}) {
+  await ensureLogin();
+  if (action === 'load') {
+    const [p, h, t] = await Promise.all([fetchAll('products', 'code'), fetchAll('product_price_history', 'id'), fetchAll('product_price_tiers', 'qty_from')]);
+    return { ok:true, products: p.map(r => fromDb(r, P_MAP)), history: h.map(r => fromDb(r, H_MAP)),
+      tiers: t.map(r => ({ id:r.id, code:String(r.code), from:Number(r.qty_from), to:r.qty_to === null ? null : Number(r.qty_to),
+        min:r.min_price === null ? null : Number(r.min_price), max:r.max_price === null ? null : Number(r.max_price), note:r.note || '' })) };
+  }
+  if (action === 'import') {
+    const rows = (payload.products || []).map(p => Object.assign(toDb(p, P_MAP), { hidden: !!p.hidden }));
+    for (const part of chunk(rows, 500)) { const { error } = await SB.from('products').upsert(part, { onConflict:'code' }); if (error) throw error; }
+    const keep = new Set(rows.map(r => r.code));
+    const gone = products.map(p => String(p.code)).filter(c => !keep.has(c));
+    for (const part of chunk(gone, 200)) { const { error } = await SB.from('products').delete().in('code', part); if (error) throw error; }
+    const hist = (payload.history || []).map(h => toDb(h, H_MAP));
+    for (const part of chunk(hist, 500)) { const { error } = await SB.from('product_price_history').insert(part); if (error) throw error; }
+    return { ok:true };
+  }
+  if (action === 'saveRate') {
+    const r = toDb(payload.product, P_MAP);
+    const { error } = await SB.from('products').update({ min_price:r.min_price, max_price:r.max_price, rate_date:r.rate_date, rate_note:r.rate_note }).eq('code', r.code);
+    if (error) throw error;
+    if (payload.history) { const { error: e2 } = await SB.from('product_price_history').insert(toDb(payload.history, H_MAP)); if (e2) throw e2; }
+    return { ok:true };
+  }
+  throw new Error('ไม่รู้จักคำสั่ง: ' + action);
+}
+
+async function reload() {
+  $('info').textContent = 'กำลังโหลด...';
+  try {
+    const d = await api('load');
+    products = d.products || []; history = d.history || []; tiers = d.tiers || [];
+    products.sort((a, b) => a.code.localeCompare(b.code));
+    updateInfo(); render(); renderRight(); if ($('dash').style.display !== 'none') loadDash(true);
+  } catch (e) { $('info').textContent = '❌ โหลดไม่สำเร็จ: ' + e.message; }
+}
+function updateInfo() {
+  const last = history.length ? history.reduce((a, b) => (a.ts > b.ts ? a : b)) : null;
+  $('info').textContent = 'สินค้า ' + products.length.toLocaleString() + ' รายการ · ประวัติ ' + history.length.toLocaleString() + ' บรรทัด' +
+    (last ? ' · บันทึกล่าสุด ' + thaiDate(last.ts, true) : '');
+  $('banner').style.display = isLocal() ? 'block' : 'none';
+  $('banner').innerHTML = '⚠ ตอนนี้เป็น <b>โหมดทดลอง</b> ข้อมูลเก็บไว้แค่ในเบราว์เซอร์เครื่องนี้ — กด ⚙ เพื่อใส่ URL ของ Apps Script แล้วข้อมูลจะเก็บใน Google Sheets';
+}
+
+/* ============ ค้นหา ============ */
+let qTimer;
+$('q').addEventListener('input', () => { $('qClear').style.display = $('q').value ? '' : 'none'; clearTimeout(qTimer); qTimer = setTimeout(render, 120); });
+$('q').addEventListener('keydown', e => { if (e.key === 'Escape') clearSearch(); });
+function clearSearch() { $('q').value = ''; $('flt').selectedIndex = 0; $('qClear').style.display = 'none'; render(); $('q').focus(); }
+$('q').addEventListener('keydown', e => { if (e.key === 'Escape') { $('q').value = ''; render(); } if (e.key === 'Enter' && view[0]) select(view[0].code); });
+
+function render() {
+  const words = $('q').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const f = $('flt').value;
+  view = products.filter(p => {
+    if (f === 'rate' && num(p.min) === null && num(p.max) === null && !tierCount(p.code)) return false;
+    if (f === 'norate' && (num(p.min) !== null || num(p.max) !== null || tierCount(p.code))) return false;
+    if (f === 'other' && !p.other) return false;
+    if (f === 'missing' && p.status !== 'ไม่พบในไฟล์ล่าสุด') return false;
+    if ((f === 'hidden') !== !!p.hidden) return false;
+    if (!words.length) return true;
+    const hay = (p.code + ' ' + p.name).toLowerCase();
+    return words.every(w => hay.includes(w));
+  });
+  const shown = view;
+  $('list').innerHTML = shown.map(p => `<tr data-c="${esc(p.code)}" class="${p.code === selCode ? 'sel' : ''}${checked.has(p.code) ? ' ck' : ''}">
+    <td class="ck"><input type="checkbox" ${checked.has(p.code) ? 'checked' : ''}></td><td class="code">${esc(p.code)}</td>
+    <td>${esc(p.name)} ${p.other ? '<span class="tag" title="' + esc(p.other) + '">+หน่วยขาย</span>' : ''}${tierCount(p.code) ? ' <span class="tag tier">' + tierCount(p.code) + ' ช่วงจำนวน</span>' : ''}${p.status === 'ไม่พบในไฟล์ล่าสุด' ? ' <span class="tag warn">ไม่พบในไฟล์ล่าสุด</span>' : ''}</td>
+    <td>${esc(p.unit)}</td><td class="n">${fmt(p.std)}</td><td class="n">${fmt(p.min)}</td><td class="n">${fmt(p.max)}</td></tr>`).join('') ||
+    `<tr><td colspan="7" class="muted" style="padding:12px">${products.length ? 'ไม่พบสินค้าที่ตรงกับคำค้น' : 'ยังไม่มีข้อมูล — กด 📥 นำเข้า CSV (LPDPRICE.CSV หรือ PRICELST.CSV จาก Autoflight)'}</td></tr>`;
+  const ca = $('ckAll'); if (ca) { const k = view.filter(p => checked.has(p.code)).length; ca.checked = !!view.length && k === view.length; ca.indeterminate = k > 0 && k < view.length; }
+  renderBulk();
+  const nh = products.filter(p => p.hidden).length;
+  $('count').innerHTML = 'พบ ' + view.length.toLocaleString() + ' รายการ' + (nh && $('flt').value !== 'hidden' ? ' · <a href="#" onclick="$(\'flt\').value=\'hidden\';render();return false">ซ่อนไว้ ' + nh + ' รายการ</a>' : '');
+}
+$('list').addEventListener('click', e => {
+  const tr = e.target.closest('tr[data-c]'); if (!tr) return;
+  if (e.target.closest('td.ck')) {
+    const code = tr.dataset.c, on = !checked.has(code);
+    if (e.shiftKey && lastCk !== null) {   // Shift + คลิก = เลือกเป็นช่วง
+      const codes = view.map(p => p.code), a = codes.indexOf(lastCk), b = codes.indexOf(code);
+      if (a >= 0 && b >= 0) codes.slice(Math.min(a, b), Math.max(a, b) + 1).forEach(c => on ? checked.add(c) : checked.delete(c));
+    } else on ? checked.add(code) : checked.delete(code);
+    lastCk = code; render(); return;
+  }
+  select(tr.dataset.c);
+});
+let checked = new Set(), lastCk = null;
+function checkAll(on) { view.forEach(p => on ? checked.add(p.code) : checked.delete(p.code)); render(); }
+function renderBulk() {
+  const n = checked.size, inHidden = $('flt').value === 'hidden';
+  $('bulk').style.display = n ? '' : 'none';
+  if (!n) return;
+  $('bulk').innerHTML = `เลือก <b>${n.toLocaleString()}</b> รายการ
+    ${inHidden ? '<button onclick="bulkHide(false)">👁 แสดงกลับที่เลือก</button>' : '<button class="primary" onclick="bulkHide(true)">🙈 ซ่อนที่เลือก</button>'}
+    <button onclick="checked.clear();render()">ยกเลิกเลือก</button>
+    <span class="muted">Shift + คลิก = เลือกเป็นช่วง</span>`;
+}
+async function bulkHide(hide) {
+  const list = products.filter(p => checked.has(p.code) && !!p.hidden !== hide);
+  if (!list.length) { checked.clear(); render(); return; }
+  if (!confirm((hide ? 'ซ่อน ' : 'แสดงกลับ ') + list.length + ' รายการ?' + (hide ? '\n\nข้อมูล เรต และประวัติยังอยู่ครบ ดูได้ที่ตัวกรอง "สินค้าที่ซ่อนไว้"' : ''))) return;
+  $('bulk').querySelectorAll('button').forEach(b => b.disabled = true);
+  try {
+    await ensureLogin();
+    for (const part of chunk(list.map(p => p.code), 200)) { const { error } = await SB.from('products').update({ hidden: hide }).in('code', part); if (error) throw error; }
+    const now = new Date(), hs = list.map(p => ({ ts: now.toISOString(), date: thaiDate(now, true), code: p.code, name: p.name,
+      type: hide ? 'ซ่อนสินค้า (เลิกใช้)' : 'แสดงสินค้ากลับ', stdOld: p.std, stdNew: p.std, minOld: p.min, maxOld: p.max, minNew: p.min, maxNew: p.max, note: '', by: 'เว็บแอป' }));
+    for (const part of chunk(hs.map(h => toDb(h, H_MAP)), 500)) { const { error } = await SB.from('product_price_history').insert(part); if (error) throw error; }
+    list.forEach(p => p.hidden = hide); history.push(...hs); checked.clear();
+    render(); renderRight(); updateInfo();
+    toast((hide ? '🙈 ซ่อน ' : '👁 แสดงกลับ ') + list.length + ' รายการแล้ว');
+  } catch (e) { toast('❌ ไม่สำเร็จ: ' + e.message, 6000); renderBulk(); }
+}
+function select(code) { selCode = code; tierEdit = null; render(); renderRight(); }
+
+/* ============ แผงขวา ============ */
+function histTable(rows, showProduct) {
+  if (!rows.length) return '<div class="muted" style="padding:10px">ยังไม่มีประวัติราคา</div>';
+  const arrow = (o, n) => { o = num(o); n = num(n); if (o === null || n === null || o === n) return ''; return n > o ? ' <span class="up">▲</span>' : ' <span class="down">▼</span>'; };
+  return `<table><thead><tr><th>วันที่</th>${showProduct ? '<th>สินค้า</th>' : ''}<th>ประเภท</th><th class="n">ราคามาตรฐาน</th><th class="n">เรต Min–Max</th><th>หมายเหตุ / ที่มา</th></tr></thead><tbody>` +
+    rows.map(h => {
+      const isStd = String(h.type).startsWith('ราคามาตรฐาน');
+      const isRate = String(h.type).startsWith('ปรับเรต') || String(h.type).startsWith('แก้ Min');
+      return `<tr><td style="white-space:nowrap">${esc(h.date || thaiDate(h.ts, true))}</td>
+        ${showProduct ? `<td><a href="#" onclick="select('${esc(h.code).replace(/'/g, "\\'")}');return false">${esc(h.code)}</a><span class="muted clip" title="${esc(h.name)}">${esc(h.name)}</span></td>` : ''}
+        <td style="white-space:nowrap">${esc(String(h.type).replace(' (นำเข้า CSV)', ' · CSV'))}</td>
+        <td class="n">${isStd ? fmt(h.stdOld) + ' → <b>' + fmt(h.stdNew) + '</b>' + arrow(h.stdOld, h.stdNew) : '<span class="muted">' + fmt(h.stdNew) + '</span>'}</td>
+        <td class="n">${isRate ? (fmt(h.minOld) || '-') + '–' + (fmt(h.maxOld) || '-') + ' → <b>' + (fmt(h.minNew) || '-') + '–' + (fmt(h.maxNew) || '-') + '</b>' : '<span class="muted">' + (fmt(h.minNew) || '-') + '–' + (fmt(h.maxNew) || '-') + '</span>'}</td>
+        <td>${esc(h.note)}${h.note && h.by ? '<br>' : ''}<span class="muted">${esc(h.by)}</span></td></tr>`;
+    }).join('') + '</tbody></table>';
+}
+const byNewest = (a, b) => String(b.ts).localeCompare(String(a.ts));
+
+function renderRight() {
+  const p = products.find(x => x.code === selCode);
+  if (!p) {
+    const recent = history.slice().sort(byNewest).slice(0, 100);
+    $('right').innerHTML = `<div class="sect">ความเคลื่อนไหวราคาล่าสุด (100 รายการ)</div><div class="scroll">${histTable(recent, true)}</div>
+      <div class="foot">คลิกสินค้าทางซ้ายเพื่อดูรายละเอียด ปรับเรต และประวัติราคาทั้งหมด</div>`;
+    return;
+  }
+  const hs = history.filter(h => h.code === p.code).sort(byNewest);
+  $('right').innerHTML = `
+    <div class="detail"><div class="ptag">
+      <div class="code">${esc(p.code)}</div>
+      <div class="name">${esc(p.name)}</div>
+      <div class="prices">
+        <div><div class="pl">ราคามาตรฐาน</div><div class="pv">${fmt(p.std) || '-'} <span class="unit">/${esc(p.unit) || 'หน่วย'}</span></div></div>
+        <div><div class="pl">เรตขายจริง</div><div class="pv hot">${num(p.min) === null && num(p.max) === null ? '<span class="unit">ยังไม่ตั้ง</span>' : (fmt(p.min) || '-') + ' – ' + (fmt(p.max) || '-')}</div></div>
+        ${tierCount(p.code) ? `<div><div class="pl">เรตตามจำนวน</div><div class="pv hot" style="font-size:15px">${tierCount(p.code)} ช่วง</div></div>` : ''}
+      </div>
+      <div class="meta">
+        <b>ปรับเรตล่าสุด</b><span>${esc(p.rateDate) || '-'}</span><b>มาตรฐานเปลี่ยน</b><span>${esc(p.stdDate) || '-'}</span>
+        <b>หมายเหตุเรต</b><span>${esc(p.rateNote) || '-'}</span>${p.grp ? `<b>รหัสกลุ่ม</b><span>${esc(p.grp)}</span>` : '<b></b><span></span>'}
+      </div>
+      ${p.other ? `<div style="margin-top:6px;font-size:12px"><span class="muted">ราคาหน่วยขายอื่น:</span> ${esc(p.other).split(' | ').join(' · ')}</div>` : ''}
+      <div class="hidebar">${p.hidden ? '<span class="tag warn">🙈 ซ่อนอยู่ — ไม่แสดงในรายการปกติ</span> <button onclick="toggleHide(false)">👁 แสดงกลับ</button>'
+        : '<button onclick="toggleHide(true)" title="ใช้กับสินค้าที่เลิกใช้แล้ว แต่ลบในโปรแกรมบัญชีไม่ได้ — นำเข้า CSV ใหม่ก็ไม่กลับมา">🙈 ซ่อนสินค้านี้ (เลิกใช้)</button>'}</div>
+    </div></div>
+    <div class="rate">
+      <b>ปรับเรต</b>
+      Min <input class="num" id="rMin" inputmode="decimal" placeholder="${fmt(p.min)}">
+      Max <input class="num" id="rMax" inputmode="decimal" placeholder="${fmt(p.max)}">
+      <input class="note" id="rNote" placeholder="หมายเหตุ (เช่น ลูกค้า / เหตุผล)">
+      <button class="primary" id="rSave" onclick="saveRate()">💾 บันทึก</button>
+      <span class="muted" style="font-size:11px;width:100%">ช่องที่เว้นว่าง = ใช้ค่าเดิม · ค่าเดิมจะถูกเก็บลงประวัติก่อนเปลี่ยน</span>
+    </div>
+    ${tierBox(p)}
+    <div class="sect">ประวัติราคา ${hs.length} รายการ (ใหม่ → เก่า)</div>
+    <div class="scroll">${histTable(hs, false)}</div>
+    <div class="foot"><a href="#" onclick="selCode=null;render();renderRight();return false">← ดูความเคลื่อนไหวล่าสุดทั้งหมด</a></div>`;
+  ['rMin', 'rMax', 'rNote'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key === 'Enter') saveRate(); }));
+  ['tFrom', 'tTo', 'tMin', 'tMax', 'tNote'].forEach(id => $(id) && $(id).addEventListener('keydown', e => { if (e.key === 'Enter') saveTier(); }));
+}
+
+/* ============ เรตตามช่วงจำนวน ============ */
+const tierCount = code => tiers.reduce((n, t) => n + (t.code === code ? 1 : 0), 0);
+const fq = n => n === null || n === undefined ? '' : Number(n).toLocaleString('th-TH');
+function tierLabel(t) {
+  if (t.to === null) return fq(t.from) + ' ขึ้นไป';
+  if (t.to === t.from) return fq(t.from);
+  return fq(t.from) + ' – ' + fq(t.to);
+}
+function priceLabel(t) {
+  if (t.min !== null && t.max !== null && t.min !== t.max) return fmt(t.min) + ' – ' + fmt(t.max);
+  return fmt(t.min ?? t.max) || '-';
+}
+function tierBox(p) {
+  const ts = tiers.filter(t => t.code === p.code).sort((a, b) => a.from - b.from);
+  const e = tierEdit && tierEdit.code === p.code ? tierEdit : null;
+  return `<div class="tiers">
+    <b>เรตตามจำนวน</b> <span class="muted" style="font-size:11px">— ใส่ช่วง เช่น 10,000–20,000 · ใส่ "ถึง" เท่ากับ "จาก" = เฉพาะจำนวนนั้น · เว้น "ถึง" ว่าง = ขึ้นไป</span>
+    <table style="margin-top:3px"><thead><tr><th class="n">จำนวน (${esc(p.unit) || 'หน่วย'})</th><th class="n">ราคา/หน่วย</th><th>หมายเหตุ</th><th></th></tr></thead><tbody>
+    ${ts.map(t => `<tr class="${e && e.id === t.id ? 'edit' : ''}"><td class="n"><span class="ladder" style="width:${Math.max(8, Math.round(60 * t.from / Math.max(...ts.map(x => x.from))))}px"></span>${tierLabel(t)}</td><td class="n"><b style="color:var(--main)">${priceLabel(t)}</b></td>
+      <td>${esc(t.note)}</td><td style="white-space:nowrap"><button class="ic" title="แก้ไข" onclick="editTier(${t.id})">✏️</button><button class="ic" title="ลบ" onclick="delTier(${t.id})">🗑</button></td></tr>`).join('')
+      || '<tr><td colspan="4" class="muted">ยังไม่มีเรตตามจำนวน</td></tr>'}
+    <tr class="edit"><td class="n" style="white-space:nowrap">จาก <input id="tFrom" inputmode="numeric" value="${e ? e.from : ''}"> ถึง <input id="tTo" inputmode="numeric" value="${e && e.to !== null ? e.to : ''}"></td>
+      <td class="n" style="white-space:nowrap">Min <input id="tMin" inputmode="decimal" value="${e && e.min !== null ? e.min : ''}"> Max <input id="tMax" inputmode="decimal" value="${e && e.max !== null ? e.max : ''}"></td>
+      <td><input id="tNote" class="tnote" placeholder="หมายเหตุ" value="${e ? esc(e.note) : ''}"></td>
+      <td style="white-space:nowrap"><button class="primary" id="tSave" onclick="saveTier()">${e ? '💾 แก้ไข' : '➕ เพิ่ม'}</button>${e ? ' <button onclick="tierEdit=null;renderRight()">ยกเลิก</button>' : ''}</td></tr>
+    </tbody></table></div>`;
+}
+function editTier(id) { tierEdit = tiers.find(t => t.id === id) || null; renderRight(); setTimeout(() => $('tMin') && $('tMin').focus(), 30); }
+function tierHist(p, label, oldT, newT, note) {
+  const now = new Date();
+  return { ts: now.toISOString(), date: thaiDate(now, true), code: p.code, name: p.name, type: 'ปรับเรตตามจำนวน ' + label,
+    stdOld: p.std, stdNew: p.std, minOld: oldT ? oldT.min : '', maxOld: oldT ? oldT.max : '',
+    minNew: newT ? newT.min : '', maxNew: newT ? newT.max : '', note: note || '', by: 'เว็บแอป' };
+}
+async function saveTier() {
+  const p = products.find(x => x.code === selCode); if (!p) return;
+  const g = id => $(id).value.replace(/,/g, '').trim();
+  const from = g('tFrom'), to = g('tTo'), mn = g('tMin'), mx = g('tMax'), note = $('tNote').value.trim();
+  if (!from || isNaN(Number(from))) return toast('⚠ ใส่จำนวน "จาก" เป็นตัวเลข');
+  if (to && (isNaN(Number(to)) || Number(to) < Number(from))) return toast('⚠ จำนวน "ถึง" ต้องไม่น้อยกว่า "จาก"');
+  if (!mn && !mx) return toast('⚠ ใส่ราคา Min หรือ Max อย่างน้อย 1 ช่อง');
+  if ((mn && isNaN(Number(mn))) || (mx && isNaN(Number(mx)))) return toast('⚠ ราคาต้องเป็นตัวเลข');
+  if (mn && mx && Number(mn) > Number(mx)) return toast('⚠ Min ต้องไม่มากกว่า Max');
+  const t = { code: p.code, from: Number(from), to: to ? Number(to) : null, min: mn ? Number(mn) : null, max: mx ? Number(mx) : null, note };
+  const old = tierEdit && tierEdit.code === p.code ? tierEdit : null;
+  const clash = tiers.find(x => x.code === p.code && (!old || x.id !== old.id) &&
+    t.from <= (x.to ?? Infinity) && x.from <= (t.to ?? Infinity));
+  if (clash && !confirm('ช่วงจำนวนนี้ทับกับช่วง ' + tierLabel(clash) + ' ที่มีอยู่แล้ว\nบันทึกต่อเลยไหม?')) return;
+  $('tSave').disabled = true;
+  try {
+    await ensureLogin();
+    const row = { code: t.code, qty_from: t.from, qty_to: t.to, min_price: t.min, max_price: t.max, note: t.note || null };
+    if (old) {
+      const { error } = await SB.from('product_price_tiers').update(row).eq('id', old.id); if (error) throw error;
+      t.id = old.id; tiers[tiers.indexOf(old)] = t;
+    } else {
+      const { data, error } = await SB.from('product_price_tiers').insert(row).select('id').single(); if (error) throw error;
+      t.id = data.id; tiers.push(t);
+    }
+    const h = tierHist(p, tierLabel(t), old, t, note);
+    const { error: e2 } = await SB.from('product_price_history').insert(toDb(h, H_MAP)); if (e2) throw e2;
+    history.push(h); tierEdit = null;
+    render(); renderRight(); updateInfo();
+    toast('✅ บันทึกเรต ' + tierLabel(t) + ' : ' + priceLabel(t));
+  } catch (e) { toast('❌ บันทึกไม่สำเร็จ: ' + e.message, 6000); $('tSave').disabled = false; }
+}
+async function delTier(id) {
+  const t = tiers.find(x => x.id === id); const p = products.find(x => x.code === selCode); if (!t || !p) return;
+  if (!confirm('ลบเรตช่วง ' + tierLabel(t) + ' (' + priceLabel(t) + ') ?')) return;
+  try {
+    await ensureLogin();
+    const { error } = await SB.from('product_price_tiers').delete().eq('id', id); if (error) throw error;
+    const h = tierHist(p, tierLabel(t) + ' (ลบ)', t, null, '');
+    const { error: e2 } = await SB.from('product_price_history').insert(toDb(h, H_MAP)); if (e2) throw e2;
+    tiers = tiers.filter(x => x.id !== id); history.push(h); if (tierEdit && tierEdit.id === id) tierEdit = null;
+    render(); renderRight(); updateInfo(); toast('🗑 ลบแล้ว');
+  } catch (e) { toast('❌ ลบไม่สำเร็จ: ' + e.message, 6000); }
+}
+
+async function toggleHide(hide) {
+  const p = products.find(x => x.code === selCode); if (!p) return;
+  if (hide && !confirm('ซ่อน ' + p.code + ' ?\n\nสินค้าจะไม่แสดงในรายการปกติ (ข้อมูล เรต และประวัติยังอยู่ครบ)\nดูหรือแสดงกลับได้ที่ตัวกรอง "สินค้าที่ซ่อนไว้"')) return;
+  try {
+    await ensureLogin();
+    const { error } = await SB.from('products').update({ hidden: hide }).eq('code', p.code); if (error) throw error;
+    const now = new Date();
+    const h = { ts: now.toISOString(), date: thaiDate(now, true), code: p.code, name: p.name, type: hide ? 'ซ่อนสินค้า (เลิกใช้)' : 'แสดงสินค้ากลับ',
+      stdOld: p.std, stdNew: p.std, minOld: p.min, maxOld: p.max, minNew: p.min, maxNew: p.max, note: '', by: 'เว็บแอป' };
+    const { error: e2 } = await SB.from('product_price_history').insert(toDb(h, H_MAP)); if (e2) throw e2;
+    p.hidden = hide; history.push(h);
+    render(); renderRight(); updateInfo();
+    toast(hide ? '🙈 ซ่อน ' + p.code + ' แล้ว' : '👁 แสดง ' + p.code + ' กลับแล้ว');
+  } catch (e) { toast('❌ ไม่สำเร็จ: ' + e.message, 6000); }
+}
+
+async function saveRate() {
+  const p = products.find(x => x.code === selCode); if (!p) return;
+  const iMin = $('rMin').value.replace(/,/g, '').trim(), iMax = $('rMax').value.replace(/,/g, '').trim(), note = $('rNote').value.trim();
+  if (!iMin && !iMax) return toast('⚠ กรอก Min หรือ Max อย่างน้อย 1 ช่อง');
+  if ((iMin && isNaN(Number(iMin))) || (iMax && isNaN(Number(iMax)))) return toast('⚠ Min/Max ต้องเป็นตัวเลข');
+  const newMin = iMin ? Number(iMin) : p.min, newMax = iMax ? Number(iMax) : p.max;
+  if (num(newMin) !== null && num(newMax) !== null && Number(newMin) > Number(newMax)) return toast('⚠ Min ต้องไม่มากกว่า Max');
+  const now = new Date();
+  const h = { ts: now.toISOString(), date: thaiDate(now, true), code: p.code, name: p.name, type: 'ปรับเรตราคาขาย',
+    stdOld: p.std, stdNew: p.std, minOld: p.min, maxOld: p.max, minNew: newMin, maxNew: newMax, note, by: 'เว็บแอป' };
+  const upd = { ...p, min: newMin, max: newMax, rateDate: thaiDate(now), rateNote: note };
+  $('rSave').disabled = true;
+  try {
+    await api('saveRate', { product: upd, history: h });
+    Object.assign(p, upd); history.push(h);
+    render(); renderRight(); updateInfo();
+    toast('✅ บันทึกเรต ' + p.code + ' : ' + (fmt(newMin) || '-') + ' – ' + (fmt(newMax) || '-'));
+  } catch (e) { toast('❌ บันทึกไม่สำเร็จ: ' + e.message, 6000); $('rSave').disabled = false; }
+}
+
+/* ============ นำเข้า CSV จาก Autoflight ============ */
+function pickFile() { $('file').click(); }
+function readFile(file) {
+  if (!file) return;
+  const rd = new FileReader();
+  rd.onload = () => {
+    const buf = new Uint8Array(rd.result); let text, enc;
+    try { text = new TextDecoder('utf-8', { fatal:true }).decode(buf); enc = 'UTF-8'; }
+    catch (e) { text = new TextDecoder('windows-874').decode(buf); enc = 'TIS-620'; }
+    if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
+    try { prepareImport(text, file.name, enc); } catch (e) { modal('นำเข้าไม่สำเร็จ', esc(e.message), [{ text:'ปิด' }]); }
+  };
+  rd.readAsArrayBuffer(file);
+}
+
+/* อ่าน CSV แบบยืดหยุ่น: ไฟล์ Autoflight มี " อยู่ในชื่อสินค้าโดยไม่ escape (เช่น 4x6" หรือ Dia.1.5", 2,500/roll) */
+function parseCsvLoose(text) {
+  const out = [];
+  text.split(/\r?\n/).forEach(line => {
+    if (!line.trim()) return;
+    const f = []; let i = 0; const n = line.length;
+    while (i <= n) {
+      if (line[i] === '"') {
+        let val = ''; i++;
+        while (true) {
+          const j = line.indexOf('"', i);
+          if (j < 0) { val += line.slice(i); i = n + 1; break; }
+          if (j + 1 === n) { val += line.slice(i, j); i = n + 1; break; }
+          if (line[j + 1] === ',' && (j + 2 === n || /["\d\-.]/.test(line[j + 2]))) { val += line.slice(i, j); i = j + 2; break; }
+          if (line[j + 1] === '"' && line[j + 2] !== ',' && j + 2 !== n) { val += line.slice(i, j + 1); i = j + 2; continue; }
+          val += line.slice(i, j + 1); i = j + 1;
+        }
+        f.push(val);
+        if (i === n) { f.push(''); i = n + 1; }
+      } else {
+        const j = line.indexOf(',', i);
+        if (j < 0) { f.push(line.slice(i)); i = n + 1; }
+        else { f.push(line.slice(i, j)); i = j + 1; if (i === n) { f.push(''); i = n + 1; } }
+      }
+    }
+    out.push(f);
+  });
+  return out;
+}
+function mapHeader(row) {
+  const H = row.map(x => String(x || '').trim().toLowerCase());
+  const find = t => H.findIndex(t);
+  return {
+    code: find(x => x === 'prodcode' || x === 'รหัสสินค้า'),
+    name: find(x => x === 'prodname' || x === 'ชื่อสินค้า'),
+    unit: find(x => x.includes('unit') || x.includes('หน่วย')),
+    grp: find(x => x === 'pdgrpcode' || x === 'รหัสกลุ่มสินค้า'),
+    std: find(x => x === 'stdprice' || x === 'ราคามาตรฐาน' || x === 'ราคามาตราฐาน'),
+    minp: find(x => x === 'minprice' || x === 'ราคาขายต่ำสุด'),
+    lvl: find(x => x === 'subhdlevel'), pname: find(x => x === 'pricenam'),
+    usale: find(x => x === 'usale'), price: find(x => x === 'price'), ratio: find(x => x === 'usalustd')
+  };
+}
+const toNum = v => { const n = parseFloat(String(v).replace(/,/g, '')); return isNaN(n) ? 0 : n; };
+
+function readCsv(text) {
+  const rows = parseCsvLoose(text);
+  let hi = -1, col;
+  for (let i = 0; i < Math.min(rows.length, 30); i++) { col = mapHeader(rows[i]); if (col.code >= 0) { hi = i; break; } }
+  if (hi < 0) throw new Error('ไม่พบคอลัมน์รหัสสินค้า (prodcode) — ไฟล์นี้ไม่ใช่รายงานราคาสินค้าจาก Autoflight');
+  const isLpd = col.lvl >= 0 && col.pname >= 0 && col.price >= 0;
+  const csv = new Map();
+  for (let i = hi + 1; i < rows.length; i++) {
+    const r = rows[i], code = String(r[col.code] || '').trim();
+    if (!code) continue;
+    if (isLpd) {
+      if (!csv.has(code)) csv.set(code, { name:null, unit:null, grp:null, std:0, min:null, o:[] });
+      const v = csv.get(code), lvl = String(r[col.lvl]).trim();
+      if (lvl === '1') { v.name = String(r[col.name] || '').trim(); v.unit = col.unit >= 0 ? String(r[col.unit] || '').trim() : null; }
+      else if (lvl === '2') {
+        const pn = String(r[col.pname] || '').trim(), price = toNum(r[col.price]);
+        if (pn === 'มาตรฐาน') { v.std = price; continue; }
+        const ratio = col.ratio >= 0 ? toNum(r[col.ratio]) : 1;
+        v.o.push((pn ? '[' + pn + '] ' : '') + String(r[col.usale] || '').trim() +
+          (ratio && ratio !== 1 ? ' (' + ratio.toLocaleString() + ' ' + (v.unit || '') + ')' : '') + ' = ' + price);
+      }
+    } else {
+      csv.set(code, {
+        name: col.name >= 0 ? String(r[col.name] || '').trim() : null,
+        unit: col.unit >= 0 ? String(r[col.unit] || '').trim() : null,
+        grp: col.grp >= 0 ? String(r[col.grp] || '').trim() : null,
+        std: col.std >= 0 ? toNum(r[col.std]) : null,
+        min: col.minp >= 0 ? toNum(r[col.minp]) : null
+      });
+    }
+  }
+  if (isLpd) csv.forEach(v => { v.other = v.o.join(' | '); delete v.o; });
+  return { csv, isLpd, hasStd: isLpd || col.std >= 0, hasUnit: col.unit >= 0 };
+}
+
+let pending = null;
+function prepareImport(text, fileName, enc) {
+  const { csv, isLpd, hasStd, hasUnit } = readCsv(text);
+  if (!csv.size) throw new Error('ไม่พบรายการสินค้าในไฟล์');
+  const now = new Date(), stamp = thaiDate(now, true), today = thaiDate(now);
+  const map = new Map(products.map(p => [p.code, { ...p }]));
+  const hist = [], changed = [], added = [];
+  let nOther = 0, nMissing = 0;
+  const mk = (p, v, type, extra) => ({ ts: now.toISOString(), date: stamp, code: p.code, name: v.name || p.name, type,
+    stdOld: p.std, stdNew: hasStd ? v.std : p.std, minOld: p.min, maxOld: p.max, minNew: p.min, maxNew: p.max, note: '', by: 'CSV: ' + fileName, ...extra });
+
+  csv.forEach((v, code) => {
+    let p = map.get(code);
+    if (p) {
+      if (isLpd && String(p.other || '') !== v.other && !(p.other === '' && num(p.std) === null)) {
+        hist.push(mk(p, v, 'ราคาหน่วยขายอื่น (นำเข้า CSV)', { note: 'เดิม: ' + (p.other || '-') + '  →  ใหม่: ' + (v.other || '-') }));
+        nOther++;
+      }
+      if (hasStd && num(p.std) !== null && Math.abs(Number(p.std) - v.std) > 1e-9) {
+        hist.push(mk(p, v, 'ราคามาตรฐาน (นำเข้า CSV)', {}));
+        changed.push({ code, name: v.name || p.name, o: p.std, n: v.std });
+        p.stdDate = today;
+      }
+    } else {
+      p = { code, name:'', unit:'', grp:'', std:'', min:'', max:'', rateDate:'', rateNote:'', stdDate:'', status:'', other:'' };
+      map.set(code, p); added.push(code);
+    }
+    if (v.name) p.name = v.name;
+    if (v.unit) p.unit = v.unit;
+    if (v.grp) p.grp = v.grp;
+    if (hasStd) { p.std = v.std; p.status = 'มี'; }
+    if (isLpd) p.other = v.other;
+    if (v.min && (p.min === '' || p.min === null)) p.min = v.min;
+  });
+  if (hasStd) map.forEach((p, code) => { if (!csv.has(code)) { p.status = 'ไม่พบในไฟล์ล่าสุด'; nMissing++; } });
+  const newList = [...map.values()].sort((a, b) => a.code.localeCompare(b.code));
+  pending = { products: newList, history: hist };
+
+  const chgRows = changed.slice(0, 200).map(c => `<tr><td class="code">${esc(c.code)}</td><td>${esc(c.name)}</td><td class="n">${fmt(c.o)}</td><td class="n"><b>${fmt(c.n)}</b> ${c.n > c.o ? '<span class="up">▲</span>' : '<span class="down">▼</span>'}</td></tr>`).join('');
+  modal('ตรวจสอบก่อนนำเข้า — ' + fileName, `
+    <div>รูปแบบไฟล์: <b>${isLpd ? 'LPDPRICE (มีหน่วยนับ + ราคาหน่วยขายอื่น)' : 'PRICELST / รายงานสินค้า'}</b> · ภาษา ${enc}</div>
+    <div>รายการในไฟล์: <b>${csv.size.toLocaleString()}</b> · สินค้าใหม่: <b>${added.length.toLocaleString()}</b>
+      ${hasStd ? ` · ราคามาตรฐานเปลี่ยน: <b class="up">${changed.length}</b>` : ''}
+      ${isLpd ? ` · ราคาหน่วยขายอื่นเปลี่ยน: <b>${nOther}</b>` : ''}
+      ${hasStd ? ` · ไม่พบในไฟล์นี้: <b>${nMissing}</b> <span class="muted">(ไม่ลบ แค่ทำเครื่องหมาย)</span>` : ''}</div>
+    ${!hasUnit ? '<div class="muted">ไฟล์นี้ไม่มีหน่วยนับ — หน่วยนับเดิมคงไว้</div>' : ''}
+    ${!hasStd ? '<div class="muted">ไฟล์นี้ไม่มีราคามาตรฐาน — อัปเดตเฉพาะข้อมูลสินค้า</div>' : ''}
+    ${changed.length ? `<div style="margin-top:8px;font-weight:bold">รายการที่ราคามาตรฐานเปลี่ยน (จะบันทึกลงประวัติ)</div>
+      <table style="margin-top:4px"><thead><tr><th>รหัส</th><th>ชื่อสินค้า</th><th class="n">เดิม</th><th class="n">ใหม่</th></tr></thead><tbody>${chgRows}</tbody></table>
+      ${changed.length > 200 ? '<div class="muted">...และอีก ' + (changed.length - 200) + ' รายการ</div>' : ''}` : ''}`,
+    [{ text:'ยกเลิก' }, { text:'✅ ยืนยันนำเข้า', primary:true, onClick: commitImport }]);
+}
+async function commitImport() {
+  const btns = $('mBtns').querySelectorAll('button'); btns.forEach(b => b.disabled = true);
+  $('mBtns').insertAdjacentHTML('afterbegin', '<span class="muted" style="margin-right:auto">กำลังบันทึกลงฐานข้อมูล...</span>');
+  try {
+    await api('import', pending);
+    products = pending.products; history = history.concat(pending.history); pending = null;
+    closeModal(); updateInfo(); render(); renderRight();
+    toast('✅ นำเข้าเรียบร้อย');
+  } catch (e) { closeModal(); modal('บันทึกไม่สำเร็จ', esc(e.message), [{ text:'ปิด' }]); }
+}
+
+/* ============ ส่งออก ============ */
+function exportCsv() {
+  const hdr = ['รหัสสินค้า','ชื่อสินค้า','หน่วยนับ','ราคามาตรฐาน','Min Price','Max Price','วันที่ปรับเรตล่าสุด','หมายเหตุเรต','ราคาหน่วยขายอื่น','เรตตามจำนวน'];
+  const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  const lines = [hdr.map(q).join(',')].concat(view.map(p => [p.code, p.name, p.unit, p.std, p.min, p.max, p.rateDate, p.rateNote, p.other, tiers.filter(t => t.code === p.code).sort((a, b) => a.from - b.from).map(t => tierLabel(t) + ' = ' + priceLabel(t)).join(' | ')].map(q).join(',')));
+  const blob = new Blob(['﻿' + lines.join('\r\n')], { type:'text/csv;charset=utf-8' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = 'PriceList_' + thaiDate(new Date()).replace(/\//g, '-') + '.csv'; a.click();
+}
+
+/* ============ บัญชีผู้ใช้ ============ */
+async function openSettings() {
+  const { data: { session } } = await SB.auth.getSession();
+  modal('บัญชีผู้ใช้', `<div>เข้าสู่ระบบอยู่: <b>${esc(session ? session.user.email : '-')}</b></div>
+    <div class="muted" style="margin-top:6px">ข้อมูลเก็บในฐานข้อมูล vpack-sales (Supabase)</div>`,
+    [{ text:'ปิด' }, { text:'ออกจากระบบ', onClick: async () => { await SB.auth.signOut(); closeModal(); products=[]; history=[]; render(); renderRight(); reload(); } }]);
+}
+
+/* ============ Dashboard ============ */
+let dashData = null;
+function showTab(t) {
+  document.querySelector('.wrap').style.display = t === 'dash' ? 'none' : '';
+  $('dash').style.display = t === 'dash' ? '' : 'none';
+  $('tabList').classList.toggle('on', t !== 'dash'); $('tabDash').classList.toggle('on', t === 'dash');
+  if (t === 'dash') loadDash();
+}
+async function loadDash(force) {
+  if (dashData && !force) return renderDash();
+  $('dashBody').innerHTML = '<div class="muted" style="padding:12px">กำลังโหลด...</div>';
+  try {
+    await ensureLogin();
+    const [o, q, qt] = await Promise.all([fetchAll('orders', 'id'), fetchAll('quotes', 'id'), fetchAll('quote_tiers', 'id')]);
+    dashData = { orders:o, quotes:q, tiers:qt };
+    renderDash();
+  } catch (e) { $('dashBody').innerHTML = '<div style="padding:12px;color:var(--bad)">โหลดไม่สำเร็จ: ' + esc(e.message) + '</div>'; }
+}
+const pmap = () => { const m = new Map(); products.forEach(p => m.set(String(p.code).toLowerCase(), p)); return m; };
+const tierFor = (code, qty) => tiers.filter(t => t.code.toLowerCase() === code.toLowerCase() && qty >= t.from && (t.to === null || qty <= t.to)).sort((a, b) => b.from - a.from)[0] || null;
+const fd = d => d ? thaiDate(new Date(d + 'T00:00:00')) : '';
+const pct = (a, b) => (num(a) === null || !num(b)) ? '' : ((a - b) / b * 100);
+const fp = v => v === '' ? '' : '<span class="' + (v < 0 ? 'up' : 'down') + '">' + (v > 0 ? '+' : '') + v.toFixed(1) + '%</span>';
+const link = (code, label) => `<a href="#" onclick="showTab('list');select('${esc(code).replace(/'/g, "\\'")}');return false">${esc(label || code)}</a>`;
+function inRange(d) {
+  const m = Number($('dRange').value); if (!m || !d) return true;
+  const c = new Date(); c.setMonth(c.getMonth() - m); return new Date(d) >= c;
+}
+function renderDash() {
+  const P = pmap();
+  const ords = dashData.orders.filter(o => inRange(o.order_date) && String(o.run_no) !== 'Proof');
+  const quotes = dashData.quotes.filter(q => inRange(q.quote_date));
+  const byCode = new Map();
+  ords.forEach(o => { const k = String(o.job_code); if (!byCode.has(k)) byCode.set(k, []); byCode.get(k).push(o); });
+  byCode.forEach(a => a.sort((x, y) => String(x.order_date).localeCompare(String(y.order_date)) || x.id - y.id));
+
+  /* 1) ขายจริงล่าสุด เทียบมาตรฐาน / เรต */
+  const r1 = [...byCode.entries()].map(([code, a]) => {
+    const last = a[a.length - 1], p = P.get(code.toLowerCase()) || {};
+    const price = num(last.unit_price), qty = num(last.qty), t = tierFor(code, qty);
+    const rmin = t ? t.min : num(p.min), rmax = t ? t.max : num(p.max);
+    let flag = '', cls = '';
+    if (rmin === null && rmax === null) { flag = 'ยังไม่มีเรต'; cls = 'muted'; }
+    else if (rmin !== null && price < rmin) { flag = 'ต่ำกว่าเรต'; cls = 'bad'; }
+    else if (rmax !== null && price > rmax) { flag = 'สูงกว่าเรต'; cls = 'warn'; }
+    else { flag = 'ในเรต'; cls = 'ok'; }
+    return { code, p, last, price, qty, t, rmin, rmax, flag, cls, d: pct(price, num(p.std)) };
+  }).sort((a, b) => ({ bad:0, warn:1, muted:2, ok:3 }[a.cls] - { bad:0, warn:1, muted:2, ok:3 }[b.cls]) || String(b.last.order_date).localeCompare(String(a.last.order_date)));
+  const s1 = `<table><thead><tr><th>รหัส</th><th>ชื่อสินค้า</th><th>สั่งล่าสุด</th><th class="n">จำนวน</th><th class="n">ขายจริง</th><th class="n">มาตรฐาน</th><th class="n">ต่าง</th><th class="n">เรตที่ใช้</th><th>สถานะ</th></tr></thead><tbody>` +
+    (r1.map(r => `<tr class="${r.cls === 'bad' ? 'rowbad' : ''}"><td class="code">${link(r.code)}</td><td><span class="dname" title="${esc(r.p.name || r.last.product_spec)}">${esc(r.p.name || r.last.product_spec)}</span></td>
+      <td>${fd(r.last.order_date)}</td><td class="n">${fq(r.qty)}</td><td class="n"><b>${fmt(r.price)}</b></td><td class="n">${fmt(r.p.std)}</td><td class="n">${fp(r.d)}</td>
+      <td class="n">${r.rmin === null && r.rmax === null ? '-' : (fmt(r.rmin) || '-') + '–' + (fmt(r.rmax) || '-')}${r.t ? ' <span class="muted">(' + tierLabel(r.t) + ')</span>' : ''}</td>
+      <td><span class="st ${r.cls}">${r.flag}</span></td></tr>`).join('') || '<tr><td colspan="9" class="muted">ไม่มีข้อมูลในช่วงนี้</td></tr>') + '</tbody></table>';
+
+  /* 2) ราคาขายจริงตามจำนวน */
+  const r2 = [...byCode.entries()].map(([code, a]) => {
+    const g = new Map();
+    a.forEach(o => { const k = num(o.qty) + '|' + num(o.unit_price); const v = g.get(k) || { qty:num(o.qty), price:num(o.unit_price), n:0, last:'' }; v.n++; v.last = o.order_date > v.last ? o.order_date : v.last; g.set(k, v); });
+    return { code, p:P.get(code.toLowerCase()) || {}, rows:[...g.values()].sort((x, y) => x.qty - y.qty || y.price - x.price), n:a.length };
+  }).sort((a, b) => b.n - a.n);
+  const s2 = r2.map(r => `<div class="qrow"><div>${link(r.code)} <span class="muted">${esc(r.p.name || '')}</span></div><div class="chips">` +
+    r.rows.map(x => `<span class="qchip" title="สั่ง ${x.n} ครั้ง · ล่าสุด ${fd(x.last)}">${fq(x.qty)} @ <b>${fmt(x.price)}</b>${x.n > 1 ? ' ×' + x.n : ''}</span>`).join('') + '</div></div>').join('') || '<div class="muted" style="padding:6px">ไม่มีข้อมูลในช่วงนี้</div>';
+
+  /* 3) ผลใบเสนอราคา */
+  const st = {}, lost = {};
+  quotes.forEach(q => { st[q.status] = (st[q.status] || 0) + 1; if (q.lost_reason) lost[q.lost_reason] = (lost[q.lost_reason] || 0) + 1; });
+  const won = st['ปิดการขาย'] || 0, rej = (st['ลูกค้าปฏิเสธ'] || 0), decided = won + rej;
+  const tiersBy = new Map(); dashData.tiers.forEach(t => { if (!tiersBy.has(t.quote_id)) tiersBy.set(t.quote_id, []); tiersBy.get(t.quote_id).push(t); });
+  const recentLost = quotes.filter(q => q.status === 'ลูกค้าปฏิเสธ').sort((a, b) => String(b.quote_date).localeCompare(String(a.quote_date))).slice(0, 8);
+  const s3 = `<div class="kpis">ทั้งหมด <b>${quotes.length}</b> ใบ · ` + Object.entries(st).sort((a, b) => b[1] - a[1]).map(([k, v]) => esc(k) + ' <b>' + v + '</b>').join(' · ') +
+    (decided ? ` · <span title="ปิดการขาย ÷ (ปิดการขาย + ลูกค้าปฏิเสธ)">อัตราปิดการขาย <b style="color:var(--main)">${Math.round(won / decided * 100)}%</b></span>` : '') + '</div>' +
+    (Object.keys(lost).length ? '<div class="kpis">เหตุผลที่ไม่ได้งาน: ' + Object.entries(lost).sort((a, b) => b[1] - a[1]).map(([k, v]) => esc(k) + ' <b>' + v + '</b>').join(' · ') + '</div>' : '') +
+    `<table><thead><tr><th>วันที่</th><th>ลูกค้า</th><th>งาน</th><th>ราคาที่เสนอ</th><th>เหตุผล</th></tr></thead><tbody>` +
+    (recentLost.map(q => `<tr><td>${fd(q.quote_date)}</td><td>${esc(q.customer_name)}</td><td><span class="dname" title="${esc(q.job_name)}">${esc(q.job_name)}</span></td>
+      <td>${(tiersBy.get(q.id) || []).sort((a, b) => a.seq - b.seq).map(t => fq(num(t.qty)) + ' @ ' + fmt(t.price_offer)).join(', ')}</td><td>${esc(q.lost_note || q.lost_reason || '')}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">ไม่มีใบที่ลูกค้าปฏิเสธในช่วงนี้</td></tr>') + '</tbody></table>';
+
+  /* 4) สั่งบ่อย แต่ยังไม่มีเรต */
+  const r4 = [...byCode.entries()].map(([code, a]) => ({ code, p:P.get(code.toLowerCase()), n:a.length, qty:a.reduce((s, o) => s + (num(o.qty) || 0), 0), amt:a.reduce((s, o) => s + (num(o.total_amount) || 0), 0), last:a[a.length - 1] }))
+    .filter(r => !r.p || (num(r.p.min) === null && num(r.p.max) === null && !tierCount(r.p.code))).sort((a, b) => b.n - a.n || b.amt - a.amt);
+  const s4 = `<table><thead><tr><th>รหัส</th><th>ชื่อสินค้า</th><th class="n">สั่ง (ครั้ง)</th><th class="n">รวมจำนวน</th><th class="n">รวมเงิน</th><th class="n">ราคาล่าสุด</th><th class="n">มาตรฐาน</th></tr></thead><tbody>` +
+    (r4.map(r => `<tr><td class="code">${r.p ? link(r.code) : esc(r.code) + ' <span class="tag warn">ไม่มีใน Price List</span>'}</td><td><span class="dname" title="${esc(r.p ? r.p.name : r.last.product_spec)}">${esc(r.p ? r.p.name : r.last.product_spec)}</span></td>
+      <td class="n">${r.n}</td><td class="n">${fq(r.qty)}</td><td class="n">${fmt(r.amt)}</td><td class="n">${fmt(r.last.unit_price)}</td><td class="n">${r.p ? fmt(r.p.std) : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">ทุกรายการที่มีคนสั่งมีเรตแล้ว 👍</td></tr>') + '</tbody></table>';
+
+  const nBad = r1.filter(r => r.cls === 'bad').length;
+  $('dashBody').innerHTML = `
+    <div class="dgrid">
+      <div class="dbox wide b1"><div class="sect">1) ขายจริงล่าสุด เทียบราคามาตรฐาน / เรต ${nBad ? '<span class="st bad">ต่ำกว่าเรต ' + nBad + ' รายการ</span>' : ''}<span class="muted" style="font-weight:normal"> — ถ้ามีเรตตามจำนวนตรงกับจำนวนที่สั่ง จะใช้เรตนั้นเทียบ</span></div><div class="scroll">${s1}</div></div>
+      <div class="dbox b2"><div class="sect">2) ราคาขายจริงตามจำนวน <span class="muted" style="font-weight:normal">— ใช้ช่วยตั้งเรตตามจำนวน (ไม่นับงานปรู๊ฟ)</span></div><div class="scroll">${s2}</div></div>
+      <div class="dbox b4"><div class="sect">4) สั่งบ่อย แต่ยังไม่มีเรต <span class="muted" style="font-weight:normal">— ควรตั้งเรตก่อน</span></div><div class="scroll">${s4}</div></div>
+      <div class="dbox wide b3"><div class="sect">3) ผลใบเสนอราคา</div><div class="scroll">${s3}</div></div>
+    </div>`;
+}
+
+reload();
+</script>
+</body>
+</html>
